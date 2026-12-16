@@ -133,6 +133,33 @@ Deno.serve(async (req) => {
       if (!cronSecret || !safeEqual(providedSecret, cronSecret)) {
         return json({ error: "unauthorized" }, 401);
       }
+      const cronBody = await req.json().catch(() => null);
+
+      // 預約送到 Pro 連續失敗 3 次：由 check_pro_sync() 呼叫，通知管理員群組手動處理
+      if (cronBody?.mode === "pro_sync_alert") {
+        const ids = z.array(z.string().uuid()).min(1).max(50).safeParse(cronBody.booking_ids);
+        if (!ids.success) return json({ error: "invalid_request" }, 400);
+        const { data: rows, error: alertReadError } = await supabase
+          .from("booking_requests")
+          .select("id, name, preferred_date, time_slot, project_name, floor_unit, pro_sync_attempts, pro_sync_last_error")
+          .in("id", ids.data);
+        if (alertReadError) throw alertReadError;
+        const lines = (rows ?? []).map(
+          (r) =>
+            `・#${String(r.id).slice(0, 8).toUpperCase()} ${r.name || "未提供姓名"}｜${r.preferred_date} ${r.time_slot || ""}｜${
+              [r.project_name, r.floor_unit].filter(Boolean).join(" ") || "未提供建案"
+            }\n　已試 ${r.pro_sync_attempts} 次：${r.pro_sync_last_error || "未知錯誤"}`,
+        );
+        const text = `⚠️ 有 ${lines.length} 筆預約送到 Pro 自動建案失敗（系統會繼續重試）\n\n${lines.join("\n")}\n\n若一直失敗，請到 Pro 手動建案，或檢查 Pro 的 booking-intake 函式。\n${ADMIN_URL}`;
+        try {
+          await pushMessage(token, adminTarget, [{ type: "text", text: text.slice(0, 4900) }]);
+        } catch (e) {
+          console.error("pro sync alert push error", e);
+          return json({ success: false }, 502);
+        }
+        return json({ success: true, alerted: lines.length });
+      }
+
       const now = Date.now();
       const { data: pending, error: listError } = await supabase
         .from("booking_requests")

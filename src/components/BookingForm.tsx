@@ -89,6 +89,8 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
   const [preferredDate, setPreferredDate] = useState<Date | undefined>(undefined);
   const [timeSlot, setTimeSlot] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // 同步鎖：按鈕的 disabled 要等重新繪製才生效，快速連點兩下仍可能送出兩次
+  const submitLockRef = useRef(false);
   const pricing = usePricingSettings();
 
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
@@ -279,6 +281,8 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
       return;
     }
 
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     const address = `${projectRegion} ${projectName} ${floorUnit}`.trim();
 
@@ -314,6 +318,7 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
     setSubmitting(false);
 
     if (error) {
+      submitLockRef.current = false;
       console.error("[booking insert] message:", error.message);
       console.error("[booking insert] details:", error.details);
       console.error("[booking insert] hint:", error.hint, "code:", error.code);
