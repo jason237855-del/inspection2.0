@@ -4,8 +4,8 @@ import { z } from "npm:zod@3.23.8";
 
 const LINE_PUSH_ENDPOINT = "https://api.line.me/v2/bot/message/push";
 const LINE_PROFILE_URL = "https://lin.ee/8S6eDLR";
-// 一般預約的 LINE 好友折抵；資料庫 enforce_public_booking_rules 與前端 BookingForm.tsx 各有一份，調整時三邊都要改
-const LINE_FRIEND_DISCOUNT = 666;
+// LINE 好友折抵金額改由資料表 pricing_settings 統一管理（後台可調整）；
+// 一般預約送出時 price = 原價，discounted_price = 綁定 LINE 後的價格，這裡綁定成功才把 price 改成 discounted_price。
 
 // LINE 身分由後端拿 LIFF 存取憑證向 LINE 查詢，不再信任客戶端自報的 line_user_id。
 const LINE_PROFILE_API = "https://api.line.me/v2/profile";
@@ -79,13 +79,21 @@ Deno.serve(async (req) => {
       return json({ error: "already_bound" }, 409);
     }
 
-    // 已綁定過就不重複折價；若表單已預算 discounted_price 則直接使用
+    // 已綁定過就不重複折價；discounted_price 由資料庫在送出時算好（綁定 LINE 後的價格）
     const alreadyBound = Boolean(booking.line_user_id);
     // 團報訂單依成團戶數計價，不與 LINE 好友折價並用（價格由資料庫的團報機制處理）
     const isGroup = Boolean(booking.group_project_id);
-    const discounted = alreadyBound
-      ? booking.discounted_price ?? booking.price
-      : booking.discounted_price ?? Math.max(0, (booking.price ?? 0) - LINE_FRIEND_DISCOUNT);
+    let discounted: number | null = booking.discounted_price ?? null;
+    if (discounted == null && !isGroup) {
+      // 舊資料或手動建立、沒有 discounted_price 的訂單：依目前設定的折抵金額計算
+      const { data: settings } = await supabase
+        .from("pricing_settings")
+        .select("line_friend_discount")
+        .maybeSingle();
+      const base = booking.original_price ?? booking.price;
+      discounted = base != null ? Math.max(0, base - (settings?.line_friend_discount ?? 0)) : null;
+    }
+    if (alreadyBound || discounted == null) discounted = booking.price ?? discounted;
 
     const { error: updateError } = await supabase
       .from("booking_requests")
@@ -101,11 +109,11 @@ Deno.serve(async (req) => {
     const token = Deno.env.get("LINE_CHANNEL_ACCESS_TOKEN");
     if (!token) return json({ success: true, bound: true, push: "skipped_no_token", price: discounted });
 
-    // 憑證上顯示該筆實際折抵（改價前建立的訂單仍是舊折扣），取不到才用目前的折扣金額
+    // 憑證上顯示該筆實際折抵（原價 − 折抵後價格）
     const appliedDiscount =
       booking.original_price != null && discounted != null && booking.original_price > discounted
         ? booking.original_price - discounted
-        : LINE_FRIEND_DISCOUNT;
+        : 0;
 
     const rows: [string, string][] = [
       ["預約編號", `#${String(booking.id).slice(0, 8).toUpperCase()}`],
@@ -142,7 +150,9 @@ Deno.serve(async (req) => {
                   type: "text",
                   text: isGroup
                     ? "🏢 團報訂單依成團戶數計價（不與 LINE 好友折價並用）"
-                    : `🎁 已套用 LINE 好友折價 ${fmt(appliedDiscount)} 優惠`,
+                    : appliedDiscount > 0
+                      ? `🎁 已套用 LINE 好友折價 ${fmt(appliedDiscount)} 優惠`
+                      : "✅ 已完成 LINE 綁定",
                   size: "sm",
                   color: "#FFFFFF",
                   weight: "bold",
@@ -207,7 +217,7 @@ Deno.serve(async (req) => {
       return json({ success: true, bound: true, push: "failed", price: discounted });
     }
 
-    return json({ success: true, bound: true, push: "sent", price: discounted, discount_applied: !alreadyBound && !isGroup, is_group: isGroup });
+    return json({ success: true, bound: true, push: "sent", price: discounted, discount_applied: !alreadyBound && !isGroup && appliedDiscount > 0, discount: appliedDiscount, is_group: isGroup });
   } catch (e) {
     console.error("bind-line-booking error", e);
     return json({ error: "internal_error" }, 500);

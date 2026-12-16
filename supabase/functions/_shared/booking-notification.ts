@@ -17,6 +17,8 @@ export type NotificationBooking = {
   ping: number | null;
   price: number | null;
   original_price: number | null;
+  discounted_price?: number | null;
+  group_project_id?: string | null;
 };
 
 const propertyLabels: Record<string, string> = { newbuild: "新成屋", resale: "中古屋" };
@@ -58,6 +60,10 @@ export function buildAdminMessage(b: NotificationBooking, groupName: string | nu
     ["房屋地區", b.project_region || b.region || "未提供"],
     ["檢測地址", b.address || "未提供"],
     ...(b.price != null ? ([["預估費用", fmtNT(b.price)]] as [string, string][]) : []),
+    // 一般預約送出時是原價，客人綁定 LINE 後才改成折抵後價格
+    ...(!b.group_project_id && b.discounted_price != null && b.price != null && b.discounted_price < b.price
+      ? ([["綁定LINE後", fmtNT(b.discounted_price)]] as [string, string][])
+      : []),
   ];
 
   return {

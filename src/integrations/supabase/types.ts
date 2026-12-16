@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -23,6 +23,7 @@ export type Database = {
           reason: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date: string
@@ -44,6 +45,9 @@ export type Database = {
       booking_requests: {
         Row: {
           address: string | null
+          admin_notified_at: string | null
+          admin_notify_attempts: number
+          admin_notify_last_error: string | null
           created_at: string
           discounted_price: number | null
           email: string | null
@@ -66,13 +70,18 @@ export type Database = {
           project_region: string | null
           property_type: string
           region: string
+          reinspection_amount: number | null
           source: string
           status: string
           time_slot: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
+          admin_notified_at?: string | null
+          admin_notify_attempts?: number
+          admin_notify_last_error?: string | null
           created_at?: string
           discounted_price?: number | null
           email?: string | null
@@ -95,6 +104,7 @@ export type Database = {
           project_region?: string | null
           property_type: string
           region: string
+          reinspection_amount?: number | null
           source?: string
           status?: string
           time_slot?: string | null
@@ -102,6 +112,9 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          admin_notified_at?: string | null
+          admin_notify_attempts?: number
+          admin_notify_last_error?: string | null
           created_at?: string
           discounted_price?: number | null
           email?: string | null
@@ -124,6 +137,7 @@ export type Database = {
           project_region?: string | null
           property_type?: string
           region?: string
+          reinspection_amount?: number | null
           source?: string
           status?: string
           time_slot?: string | null
@@ -155,6 +169,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cover_image_url?: string | null
           created_at?: string
@@ -165,7 +180,7 @@ export type Database = {
           proposer_name?: string | null
           proposer_phone?: string | null
           region: string
-          slug?: string
+          slug?: string // 手動改為選填：由 trigger set_group_project_slug 自動產生
           sort_order?: number
           status?: string
           updated_at?: string
@@ -194,6 +209,7 @@ export type Database = {
           id: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           default_discount_rate?: number
           default_min_units?: number
@@ -215,6 +231,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           description: string
           path: string
@@ -229,6 +246,46 @@ export type Database = {
         }
         Relationships: []
       }
+      pricing_settings: {
+        Row: {
+          base_ping: number
+          group_base: number
+          group_reinspection: number
+          id: boolean
+          line_friend_discount: number
+          newbuild_base: number
+          per_ping_surcharge: number
+          reinspection: number
+          resale_base: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          base_ping?: number
+          group_base?: number
+          group_reinspection?: number
+          id?: boolean
+          line_friend_discount?: number
+          newbuild_base?: number
+          per_ping_surcharge?: number
+          reinspection?: number
+          resale_base?: number
+          updated_at?: string
+        }
+        Update: {
+          base_ping?: number
+          group_base?: number
+          group_reinspection?: number
+          id?: boolean
+          line_friend_discount?: number
+          newbuild_base?: number
+          per_ping_surcharge?: number
+          reinspection?: number
+          resale_base?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       time_slot_availability: {
         Row: {
           date: string
@@ -236,6 +293,7 @@ export type Database = {
           time_slot_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           date: string
           max_slots?: number
@@ -269,6 +327,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           default_max_slots?: number
@@ -298,6 +357,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -318,10 +378,8 @@ export type Database = {
     }
     Functions: {
       add_admin_by_email: { Args: { _email: string }; Returns: string }
-      admin_exists: { Args: never; Returns: boolean }
-      bootstrap_first_admin: { Args: never; Returns: boolean }
       get_group_project_counts: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           group_project_id: string
           unit_count: number
@@ -335,14 +393,16 @@ export type Database = {
         Returns: boolean
       }
       list_admins: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           email: string
           user_id: string
         }[]
       }
+      recalc_group_pricing: { Args: { p_group_id: string }; Returns: undefined }
       remove_admin: { Args: { _user_id: string }; Returns: boolean }
+      slugify_group_name: { Args: { p_name: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

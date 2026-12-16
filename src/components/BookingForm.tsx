@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { LIFF_ID, LINE_OA_URL } from "@/config/line";
 import { supabase } from "@/integrations/supabase/client";
+import { usePricingSettings } from "@/hooks/usePricingSettings";
 import type { TimeSlot, GroupProject } from "@/components/admin/types";
 import { formatDiscount } from "@/lib/group";
 
@@ -34,15 +35,8 @@ const slideVariants = {
   exit: (direction: number) => ({ x: direction < 0 ? 300 : -300, opacity: 0 }),
 };
 
-const BASE_PRICE: Record<string, number> = { newbuild: 6666, resale: 10000 };
-const REINSPECTION_PRICE = 2000;
-// 超出 20 坪的每坪加價、一般預約的 LINE 好友折抵（團報不適用）
-const PER_PING_SURCHARGE = 200;
-const LINE_FRIEND_DISCOUNT = 666;
-// 團報（僅限新成屋）：基本費 $6,666、複驗加購固定 $2,000（不打成團折扣）
-// !! 資料庫的計價（migration 20261123100000_pricing_2026_11.sql）有一份相同的數字，調整時兩邊都要改
-const GROUP_BASE_PRICE = 6666;
-const GROUP_REINSPECTION_PRICE = 2000;
+// 價格一律讀資料表 pricing_settings（usePricingSettings），資料庫送出時也用同一張表重新計價。
+// 一般預約：送出時以原價計，加入官方 LINE 綁定後才折抵 line_friend_discount（團報不適用）。
 // 複驗方案的官網原價，只用於畫面上的劃線價顯示
 const REINSPECTION_LIST_PRICE = 3000;
 
@@ -95,6 +89,7 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
   const [preferredDate, setPreferredDate] = useState<Date | undefined>(undefined);
   const [timeSlot, setTimeSlot] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const pricing = usePricingSettings();
 
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, { is_blocked: boolean }>>({});
@@ -190,10 +185,16 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
   const pingRaw = parseFloat(ping);
   const pingNum = Math.max(0, Math.round(pingRaw) || 20);
   const pingRounded = Number.isFinite(pingRaw) && pingRaw > 0 && pingRaw !== pingNum;
-  const reinspectionPrice = groupProject ? GROUP_REINSPECTION_PRICE : REINSPECTION_PRICE;
-  const basePrice = groupProject ? GROUP_BASE_PRICE : propertyType ? BASE_PRICE[propertyType] : 0;
+  const reinspectionPrice = groupProject ? pricing.group_reinspection : pricing.reinspection;
+  const basePrice = groupProject
+    ? pricing.group_base
+    : propertyType === "newbuild"
+      ? pricing.newbuild_base
+      : propertyType === "resale"
+        ? pricing.resale_base
+        : 0;
   const reinspectionAmount = reinspection === "add" ? reinspectionPrice : 0;
-  const pingSurcharge = Math.max(0, pingNum - 20) * PER_PING_SURCHARGE;
+  const pingSurcharge = Math.max(0, pingNum - pricing.base_ping) * pricing.per_ping_surcharge;
   const originalPrice = basePrice + reinspectionAmount + pingSurcharge;
   // 團報：加入後戶數達門檻 → 全團原價 × 折扣；未達門檻先以原價計，達標後由資料庫自動回頭調整
   const groupReached = !!groupProject && groupCount + 1 >= groupProject.min_units;
@@ -201,8 +202,14 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
   const groupPrice = groupProject
     ? Math.round((basePrice + pingSurcharge) * groupProject.discount_rate) + reinspectionAmount
     : 0;
-  const discountedPrice = groupProject ? (groupReached ? groupPrice : originalPrice) : originalPrice - LINE_FRIEND_DISCOUNT;
-  const estimatedPrice = discountedPrice;
+  // 一般預約的 discountedPrice 是「加入官方 LINE 綁定後」的價格；送出當下的費用（estimatedPrice）仍是原價
+  const lineDiscount = pricing.line_friend_discount;
+  const discountedPrice = groupProject
+    ? groupReached
+      ? groupPrice
+      : originalPrice
+    : Math.max(0, originalPrice - lineDiscount);
+  const estimatedPrice = groupProject ? discountedPrice : originalPrice;
   const inspectionTypeValue =
     propertyType === "resale" ? "resale" : reinspection === "add" ? "newfirst_recheck" : "newfirst";
   const inspectionTypeLabel =
@@ -327,16 +334,15 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
 
     try {
       // 後端只收訂單編號，通知內容由資料庫的訂單資料組成
+      // 通知失敗不影響客人：預約已經存進資料庫，後端排程會在幾分鐘內自動補發內部通知
       const { error: notifyError } = await supabase.functions.invoke("send-line-notification", {
         body: { booking_id: newId },
       });
-      if (notifyError) throw notifyError;
-      toast.success("預約已送出，我們會盡快與您聯繫");
-
+      if (notifyError) console.error("[booking] 內部 LINE 通知發送失敗，將由排程補發", notifyError);
     } catch (e) {
-      console.error("LINE 通知發送失敗", e);
-      toast.warning("預約已成功送出，但 LINE 通知發送失敗，我們仍會與您聯繫");
+      console.error("[booking] 內部 LINE 通知發送失敗，將由排程補發", e);
     }
+    toast.success("預約已送出，我們會盡快與您聯繫");
 
     goTo(4);
   };
@@ -502,8 +508,8 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                       title="新成屋"
                       desc={
                         groupProject
-                          ? `團報初驗方案 ${formatNT(GROUP_BASE_PRICE)} 起／20 坪以內`
-                          : `初驗方案 ${formatNT(BASE_PRICE.newbuild)} 起／20 坪以內`
+                          ? `團報初驗方案 ${formatNT(pricing.group_base)} 起／${pricing.base_ping} 坪以內`
+                          : `初驗方案 ${formatNT(pricing.newbuild_base)} 起／${pricing.base_ping} 坪以內`
                       }
                     />
                     {!groupProject && (
@@ -511,7 +517,7 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                         active={propertyType === "resale"}
                         onClick={() => setPropertyType("resale")}
                         title="中古屋"
-                        desc={`驗屋方案 ${formatNT(BASE_PRICE.resale)} 起／20 坪以內`}
+                        desc={`驗屋方案 ${formatNT(pricing.resale_base)} 起／${pricing.base_ping} 坪以內`}
                       />
                     )}
                   </div>
@@ -583,12 +589,12 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                           {formatNT(originalPrice)}
                         </p>
                         <p className="text-3xl font-bold text-[#06C755] tracking-tight">
-                          優惠價 {formatNT(discountedPrice)}
+                          LINE 好友價 {formatNT(discountedPrice)}
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[#06C755] px-3 py-1.5 text-[11px] font-semibold text-white shadow-soft animate-pulse mb-1">
                         <Gift className="h-3.5 w-3.5" />
-                        🎉 預約完成加入官方 LINE 即享此優惠價！
+                        🎉 預約完成後加入官方 LINE，現折 {formatNT(lineDiscount)}！
                       </span>
                     </div>
                     )
@@ -596,8 +602,9 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                     <p className="text-3xl font-bold text-card-foreground tracking-tight">請先選擇房屋類型</p>
                   )}
                   <p className="mt-2 text-xs font-light text-muted-foreground">
-                    基本坪數 20 坪，超出部分每坪 $200 加價計算。
-                    {groupProject && reinspection === "add" && `團報成團折扣不含複驗方案（複驗固定 ${formatNT(GROUP_REINSPECTION_PRICE)}）。`}
+                    基本坪數 {pricing.base_ping} 坪，超出部分每坪 {formatNT(pricing.per_ping_surcharge)} 加價計算。
+                    {!groupProject && `未加入官方 LINE 以原價 ${formatNT(originalPrice)} 計。`}
+                    {groupProject && reinspection === "add" && `團報成團折扣不含複驗方案（複驗固定 ${formatNT(pricing.group_reinspection)}）。`}
                   </p>
                 </div>
 
@@ -775,12 +782,23 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                       ))}
                       <div className="flex justify-between items-center border-t border-border pt-2 mt-2">
                         <span className="text-sm text-muted-foreground font-light">預估費用</span>
-                        <div className="text-right">
-                          {discountedPrice < originalPrice && (
-                            <span className="text-sm text-muted-foreground line-through decoration-muted-foreground/60 mr-2">{formatNT(originalPrice)}</span>
-                          )}
-                          <span className={cn("text-xl font-bold", groupProject ? "text-primary" : "text-[#06C755]")}>{formatNT(discountedPrice)}</span>
-                        </div>
+                        {groupProject ? (
+                          <div className="text-right">
+                            {discountedPrice < originalPrice && (
+                              <span className="text-sm text-muted-foreground line-through decoration-muted-foreground/60 mr-2">{formatNT(originalPrice)}</span>
+                            )}
+                            <span className="text-xl font-bold text-primary">{formatNT(discountedPrice)}</span>
+                          </div>
+                        ) : (
+                          <div className="text-right">
+                            <span className="text-xl font-bold text-card-foreground">{formatNT(originalPrice)}</span>
+                            {discountedPrice < originalPrice && (
+                              <p className="text-xs font-semibold text-[#06C755]">
+                                加入官方 LINE 後 {formatNT(discountedPrice)}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -820,12 +838,12 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
               >
                 <CheckCircle className="mx-auto h-12 w-12 text-primary mb-5" />
                 <h3 className="text-xl font-bold text-card-foreground mb-2">
-                  {groupProject ? "🎉 預約成功！最後一步：加入官方 LINE 領取預約憑證" : "🎉 預約成功！最後一步：領取 $666 折抵與預約憑證"}
+                  {groupProject || lineDiscount <= 0 ? "🎉 預約成功！最後一步：加入官方 LINE 領取預約憑證" : `🎉 預約成功！最後一步：領取 ${formatNT(lineDiscount)} 折抵與預約憑證`}
                 </h3>
                 <p className="text-sm font-light text-muted-foreground mb-6">
                   {groupProject
                     ? "加入官方 LINE 即可自動綁定本筆預約並取得電子預約憑證。團報價格以成團後為準，不與 LINE 好友優惠並用。"
-                    : "加入官方 LINE 即可自動綁定本筆預約，立即現折 $666 並取得電子預約憑證。"}
+                    : `加入官方 LINE 即可自動綁定本筆預約，立即現折 ${formatNT(lineDiscount)}（${formatNT(originalPrice)} → ${formatNT(discountedPrice)}）並取得電子預約憑證。`}
                 </p>
 
                 <a
@@ -843,7 +861,7 @@ const BookingForm = ({ className = "", autoFocus = false }: BookingFormProps) =>
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#06C755] hover:bg-[#05b34c] px-5 py-4 text-white text-sm font-semibold transition-colors shadow-soft cursor-pointer"
                 >
                   <Gift className="w-4 h-4" />
-                  {groupProject ? "點我加入官方 LINE 並領取預約憑證" : "點我加入官方 LINE 現折 $666 並領取預約憑證"}
+                  {groupProject || lineDiscount <= 0 ? "點我加入官方 LINE 並領取預約憑證" : `點我加入官方 LINE 現折 ${formatNT(lineDiscount)} 並領取預約憑證`}
                 </a>
 
                 {bookingId && (

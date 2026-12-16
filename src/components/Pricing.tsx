@@ -4,6 +4,7 @@ import { Check, Minus, Users, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import usePrefersReducedMotion from "@/hooks/usePrefersReducedMotion";
 import { useGroupSettings } from "@/hooks/useGroupSettings";
+import { usePricingSettings, type PricingSettings } from "@/hooks/usePricingSettings";
 
 type TabKey = "newbuild" | "resale" | "group";
 
@@ -133,13 +134,26 @@ const comparison: {
 
 const formatPrice = (v: number) => `$ ${v.toLocaleString("en-US")}`;
 
+// 方案卡片上的實際價格與坪數說明改讀 pricing_settings（後台「價格設定」），跟預約表單、資料庫計價同一份
+const applyPricing = (p: Plan, s: PricingSettings): Plan => {
+  const price =
+    p.key === "new-first" ? s.newbuild_base : p.key === "new-recheck" ? s.reinspection : p.key === "resale" ? s.resale_base : p.price;
+  return {
+    ...p,
+    price,
+    unit: p.unit?.replace("20 坪", `${s.base_ping} 坪`),
+    extraNote: p.extraNote?.replace("$200", `$${s.per_ping_surcharge.toLocaleString("en-US")}`),
+  };
+};
+
 const Pricing = () => {
   const [tab, setTab] = useState<TabKey>("newbuild");
   const groupDefaults = useGroupSettings();
+  const pricing = usePricingSettings();
   const [hoverCol, setHoverCol] = useState<number | null>(null);
   const reduced = usePrefersReducedMotion();
 
-  const visiblePlans = plansByTab[tab];
+  const visiblePlans = plansByTab[tab].map((p) => applyPricing(p, pricing));
 
   const enter = (i: number) =>
     reduced
@@ -416,7 +430,12 @@ const Pricing = () => {
                       {row.label}
                     </td>
                     {columns.map((c, idx) => {
-                      const v = row[c.key];
+                      const v =
+                        row.label === "複驗服務" && c.key === "newBuild"
+                          ? `$${pricing.reinspection.toLocaleString("en-US")} 起`
+                          : row.label === "基準坪數"
+                            ? `${pricing.base_ping} 坪內／戶`
+                            : row[c.key];
                       return (
                         <td
                           key={c.key}
@@ -448,7 +467,7 @@ const Pricing = () => {
         <div className="max-w-4xl mx-auto mt-10 flex items-start justify-center gap-2 text-center">
           <Minus className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
           <p className="text-xs text-muted-foreground font-light leading-relaxed">
-            超出坪數以每坪 $200 加價計算。
+            超出坪數以每坪 ${pricing.per_ping_surcharge.toLocaleString("en-US")} 加價計算。
           </p>
         </div>
       </div>

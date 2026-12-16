@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShieldCheck, UserPlus, Trash2, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import PricingSettingsCard from "./PricingSettingsCard";
 
 type AdminRow = {
   user_id: string;
@@ -103,6 +104,11 @@ const AdminSettings = () => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* 價格設定（佔滿整列） */}
+      <div className="lg:col-span-2">
+        <PricingSettingsCard />
+      </div>
+
       {/* 管理員列表 */}
       <Card className="p-6 border border-border shadow-soft">
         <div className="flex items-center gap-2 mb-1">

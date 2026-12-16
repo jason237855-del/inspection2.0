@@ -55,8 +55,7 @@ const Auth = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (session?.user) {
-          // First user automatically becomes admin; otherwise require existing admin role
-          await supabase.rpc("bootstrap_first_admin");
+          // 只有既有管理員能進後台；新增管理員請由後台「管理員設定」加入
           const isAdmin = await checkAdmin(session.user.id);
           if (isAdmin) {
             navigate("/admin");
@@ -74,7 +73,6 @@ const Auth = () => {
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
-        await supabase.rpc("bootstrap_first_admin");
         const isAdmin = await checkAdmin(session.user.id);
         if (isAdmin) {
           navigate("/admin");

@@ -1865,6 +1865,19 @@ const Admin = () => {
                                     未綁定
                                   </Badge>
                                 )}
+                                {booking.source === "web" && !booking.admin_notified_at && booking.status !== "cancelled" && (
+                                  <Badge
+                                    variant="outline"
+                                    className="mt-1 flex w-fit text-[10px] font-light bg-red-500/10 text-red-600 border-red-500/20"
+                                    title={
+                                      booking.admin_notify_last_error
+                                        ? `已嘗試 ${booking.admin_notify_attempts ?? 0} 次，最後錯誤：${booking.admin_notify_last_error}`
+                                        : "系統每 5 分鐘會自動補發"
+                                    }
+                                  >
+                                    群組通知未送出
+                                  </Badge>
+                                )}
                               </TableCell>
                               <TableCell onClick={(e) => e.stopPropagation()}>
                                 <select

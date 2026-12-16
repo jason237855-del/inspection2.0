@@ -24,6 +24,10 @@ export type BookingRequest = {
   source: string;
   created_at: string;
   line_user_id?: string | null;
+  // 內部 LINE 群組通知：官網預約若一直是 null，代表通知還沒送出（排程每 5 分鐘自動補發）
+  admin_notified_at?: string | null;
+  admin_notify_attempts?: number | null;
+  admin_notify_last_error?: string | null;
   line_display_name?: string | null;
 };
 
