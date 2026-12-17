@@ -135,7 +135,7 @@ Deno.serve(async (req) => {
       }
       const cronBody = await req.json().catch(() => null);
 
-      // 預約送到 Pro 連續失敗 3 次：由 check_pro_sync() 呼叫，通知管理員群組手動處理
+      // 預約送到 Pro（新增或修改）連續失敗 3 次：由 check_pro_sync() 呼叫，通知管理員群組手動處理
       if (cronBody?.mode === "pro_sync_alert") {
         const ids = z.array(z.string().uuid()).min(1).max(50).safeParse(cronBody.booking_ids);
         if (!ids.success) return json({ error: "invalid_request" }, 400);
@@ -148,9 +148,9 @@ Deno.serve(async (req) => {
           (r) =>
             `・#${String(r.id).slice(0, 8).toUpperCase()} ${r.name || "未提供姓名"}｜${r.preferred_date} ${r.time_slot || ""}｜${
               [r.project_name, r.floor_unit].filter(Boolean).join(" ") || "未提供建案"
-            }\n　已試 ${r.pro_sync_attempts} 次：${r.pro_sync_last_error || "未知錯誤"}`,
+            }\n\u3000已試 ${r.pro_sync_attempts} 次：${r.pro_sync_last_error || "未知錯誤"}`,
         );
-        const text = `⚠️ 有 ${lines.length} 筆預約送到 Pro 自動建案失敗（系統會繼續重試）\n\n${lines.join("\n")}\n\n若一直失敗，請到 Pro 手動建案，或檢查 Pro 的 booking-intake 函式。\n${ADMIN_URL}`;
+        const text = `⚠️ 有 ${lines.length} 筆預約同步到驗屋 App 失敗（新增或修改，系統會繼續重試）\n\n${lines.join("\n")}\n\n若一直失敗，請到驗屋 App 手動建立或修改案件，或檢查 App 的 booking-intake 函式。\n${ADMIN_URL}`;
         try {
           await pushMessage(token, adminTarget, [{ type: "text", text: text.slice(0, 4900) }]);
         } catch (e) {

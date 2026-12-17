@@ -1878,6 +1878,15 @@ const Admin = () => {
                                     群組通知未送出
                                   </Badge>
                                 )}
+                                {booking.pro_sync_last_error && (
+                                  <Badge
+                                    variant="outline"
+                                    className="mt-1 flex w-fit text-[10px] font-light bg-amber-500/10 text-amber-700 border-amber-500/20"
+                                    title={booking.pro_sync_last_error}
+                                  >
+                                    {booking.pro_synced_at ? "App 未同步修改" : "App 同步失敗"}
+                                  </Badge>
+                                )}
                               </TableCell>
                               <TableCell onClick={(e) => e.stopPropagation()}>
                                 <select

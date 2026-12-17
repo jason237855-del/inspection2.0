@@ -66,6 +66,13 @@ export type Database = {
           ping: number | null
           preferred_date: string
           price: number | null
+          pro_sync_alerted_at: string | null
+          pro_sync_attempts: number
+          pro_sync_last_error: string | null
+          pro_sync_request_id: number | null
+          pro_sync_requested_at: string | null
+          pro_sync_type: string
+          pro_synced_at: string | null
           project_name: string | null
           project_region: string | null
           property_type: string
@@ -100,6 +107,13 @@ export type Database = {
           ping?: number | null
           preferred_date: string
           price?: number | null
+          pro_sync_alerted_at?: string | null
+          pro_sync_attempts?: number
+          pro_sync_last_error?: string | null
+          pro_sync_request_id?: number | null
+          pro_sync_requested_at?: string | null
+          pro_sync_type?: string
+          pro_synced_at?: string | null
           project_name?: string | null
           project_region?: string | null
           property_type: string
@@ -133,6 +147,13 @@ export type Database = {
           ping?: number | null
           preferred_date?: string
           price?: number | null
+          pro_sync_alerted_at?: string | null
+          pro_sync_attempts?: number
+          pro_sync_last_error?: string | null
+          pro_sync_request_id?: number | null
+          pro_sync_requested_at?: string | null
+          pro_sync_type?: string
+          pro_synced_at?: string | null
           project_name?: string | null
           project_region?: string | null
           property_type?: string
@@ -378,6 +399,7 @@ export type Database = {
     }
     Functions: {
       add_admin_by_email: { Args: { _email: string }; Returns: string }
+      check_pro_sync: { Args: Record<PropertyKey, never>; Returns: undefined }
       get_group_project_counts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -400,8 +422,16 @@ export type Database = {
           user_id: string
         }[]
       }
+      post_booking_to_pro: {
+        Args: { p_old_record: Json; p_record: Json; p_type: string }
+        Returns: number
+      }
       recalc_group_pricing: { Args: { p_group_id: string }; Returns: undefined }
       remove_admin: { Args: { _user_id: string }; Returns: boolean }
+      send_booking_to_pro: {
+        Args: { p_booking_id: string; p_type?: string }
+        Returns: undefined
+      }
       slugify_group_name: { Args: { p_name: string }; Returns: string }
     }
     Enums: {

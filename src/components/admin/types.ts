@@ -28,6 +28,9 @@ export type BookingRequest = {
   admin_notified_at?: string | null;
   admin_notify_attempts?: number | null;
   admin_notify_last_error?: string | null;
+  // 同步到驗屋 App（Pro）的結果：失敗原因或「案件已開始驗屋／已取消，未同步修改」等註記
+  pro_synced_at?: string | null;
+  pro_sync_last_error?: string | null;
   line_display_name?: string | null;
 };
 

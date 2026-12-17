@@ -123,6 +123,12 @@ npm run dev
 
 依時間新到舊排列，每筆記錄實際做了什麼變動、為什麼。
 
+- **2026-12-17（修改預約也同步到驗屋 App）** — 原本 "booking-intake" trigger 只在新增、刪除預約時送到驗屋 App（Pro），後台改了日期、時間或方案後 App 案件不會跟著變（例：12/26 台北富境那筆，App 還留著 13:00、加購複驗，使用者已手動修好）。migration `20261217150000_pro_sync_updates.sql` 沿用同一套追蹤＋重送機制：
+  - 新 trigger "booking-intake-update"：只有日期、時段、方案（`inspection_type`、`needs_reinspection`）、坪數真的有變時才送 `type: UPDATE`；改備註、價格、狀態或改成相同的值都不會送。
+  - `booking_requests.pro_sync_type` 記下要重送的類型；`send_booking_to_pro(id, type)` 改成可指定類型。建案還沒確認成功前被修改，仍送 INSERT（帶最新資料）。`check_pro_sync()` 依類型重送，並把 App 回的「已取消／已開始驗屋，跳過」「找不到案件」寫進 `pro_sync_last_error`；只處理最近 3 天內送出的（以送出時間算，不是建立時間，舊訂單被修改也會追蹤）。
+  - App 端（Pro repo `supabase/functions/booking-intake`）只更新案件的日期、時間、方案、加購複驗、坪數，且只改真的不同的欄位；案件已取消、或已開始驗屋（狀態不是待檢驗，或已有任何檢驗紀錄）就跳過。App 端先部署，官網後套用，避免中間的修改被舊版忽略。
+  - 後台預約列表：有 `pro_sync_last_error` 時顯示琥珀色「App 同步失敗」／「App 未同步修改」標記（滑過看原因）。`send-line-notification` 的失敗提醒文字改成「同步到驗屋 App 失敗（新增或修改）」。重新產生 `src/integrations/supabase/types.ts`（`group_projects.Insert.slug` 手動維持選填）。
+  - 測試（沒有動到正式資料）：App 端判斷邏輯 14 項本機單元測試；官網 migration 與 trigger 在正式庫用「交易內執行、最後回滾」測 6 種情境（新增送 INSERT、確認前修改仍送 INSERT、確認後修改送 UPDATE 且內容正確、改備註／價格／狀態不送、改成相同值不送、改坪數送 UPDATE），回滾後確認沒有殘留；App 端上線後用不存在的訂單編號打一次，回「找不到案件」且沒有改任何資料，錯誤密鑰回 401。
 - **2026-12-17（預約送到 Pro 改成有追蹤會重送＋防止重複預約）** — 使用者同意健檢建議（第 3、11 項）。migration `20261217130000_pro_sync_tracking.sql`：
   - **送到 Pro**：舊的 "booking-intake" Database Webhook（送出就不管、結果約 6 小時就被清掉）換成同名 trigger → `booking_pro_sync_trigger()`。新增預約時 `send_booking_to_pro()` 用 pg_net 送出（payload 與原 webhook 相同，Pro 端不用改），`booking_requests` 記下 `pro_sync_request_id`／`pro_sync_requested_at`／`pro_sync_attempts`；pg_cron `check-pro-sync` 每 5 分鐘跑 `check_pro_sync()`：2xx 標記 `pro_synced_at`，失敗或 2 分鐘沒回應就重送（最多 10 次、3 天內），試滿 3 次仍失敗呼叫 `send-line-notification` 的 `pro_sync_alert` 模式推播管理員群組。Pro 以 `booking_source_id` upsert（ignoreDuplicates），重送不會重複建案。刪除預約照舊通知 Pro（無處記錄，失敗只寫 log）。共用密鑰從 trigger 定義搬到 Vault `booking_intake_secret`。既有訂單標記為已同步、不重送。
   - **防止重複預約**（使用者決定的規則）：`zz_reject_duplicate_booking` BEFORE INSERT trigger（排在 `enforce_public_booking_rules` 之後，沿用其 advisory lock），同電話（只比數字）＋同日期＋同時段＋同建案＋同樓層戶號（忽略大小寫空白）且未取消才擋；同一人同時段驗不同戶照常可預約。僅限訪客／非管理員。同一個 trigger 也會清掉訪客送來的系統欄位（`admin_notified_at`、`pro_sync_*` 等），避免自行標成已通知／已同步。前端 `BookingForm.tsx` 加同步鎖（`submitLockRef`）防快速連點。
