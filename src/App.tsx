@@ -11,6 +11,8 @@ import ScrollToTop from "./components/ScrollToTop";
 import FloatingConsultButton from "./components/FloatingConsultButton";
 import CursorTextTrail from "@/components/CursorTextTrail";
 import Analytics from "@/components/Analytics";
+import Closed from "./pages/Closed";
+import { SITE_CLOSED } from "@/config/site";
 
 // 首頁以外的頁面改用 lazy load：一般訪客進站大多先看首頁，
 // 沒必要讓他們一次下載後台管理系統、預約表單等用不到的程式碼。
@@ -45,9 +47,18 @@ const App = () => (
       <BrowserRouter>
         <ScrollToTop />
         <Analytics />
-        <CursorTextTrail />
-        <FloatingConsultButton />
+        {!SITE_CLOSED && <CursorTextTrail />}
+        {!SITE_CLOSED && <FloatingConsultButton />}
         <Suspense fallback={<RouteFallback />}>
+          {SITE_CLOSED ? (
+          <Routes>
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="*" element={<Closed />} />
+          </Routes>
+          ) : (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/about" element={<About />} />
@@ -69,6 +80,7 @@ const App = () => (
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          )}
         </Suspense>
       </BrowserRouter>
     </TooltipProvider>

@@ -6,6 +6,8 @@
 
 const SITE_URL = "https://inspection20.vercel.app";
 const SITE_NAME = "診斷室驗屋";
+// 與 src/config/site.ts 的 SITE_CLOSED 一致；恢復營運時兩邊都要改回 false
+const SITE_CLOSED = true;
 const OG_IMAGE = `${SITE_URL}/og-image.jpg`;
 
 const esc = (s) =>
@@ -45,6 +47,17 @@ ${imageIsPhoto ? "" : '<meta property="og:image:width" content="1200">\n<meta pr
 }
 
 export default async function handler(req, res) {
+  if (SITE_CLOSED) {
+    const closed = page({
+      title: `${SITE_NAME}｜服務已結束`,
+      description: "診斷室驗屋已結束服務，官網停止接受新的預約。已預約或驗屋後還有問題的客人，請從官方 LINE 與我們聯絡。",
+      path: "/",
+    });
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.status(closed.status).send(closed.html);
+    return;
+  }
+
   let slug = req.query?.slug ?? "";
   try {
     slug = decodeURIComponent(slug);

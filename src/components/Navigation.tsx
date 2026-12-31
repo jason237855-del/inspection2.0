@@ -6,6 +6,7 @@ import { Button } from "./ui/button";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import logoWhite from "@/assets/logo-mark-white.png";
 import logoBlack from "@/assets/logo-mark-black.png";
+import { SITE_CLOSED } from "@/config/site";
 
 interface NavigationProps {
   variant?: "default" | "dark";
@@ -207,7 +208,7 @@ const Navigation = ({ variant = "default" }: NavigationProps) => {
           </Link>
 
           <div className="hidden md:flex flex-1 items-center justify-center gap-1 lg:gap-2">
-            {desktopNavItems.map((item) => {
+            {!SITE_CLOSED && desktopNavItems.map((item) => {
               const active = isActive(item);
               const linkClass = `relative rounded-full px-3 py-1.5 text-[13px] tracking-wider whitespace-nowrap motion-reduce:transition-none transition-[color,opacity] duration-300 ${textColor} ${
                 active
@@ -243,7 +244,7 @@ const Navigation = ({ variant = "default" }: NavigationProps) => {
 
 
 
-          <div className="hidden md:flex items-center">
+          {!SITE_CLOSED && <div className="hidden md:flex items-center">
             <Button
               variant="outline"
               size="default"
@@ -256,9 +257,9 @@ const Navigation = ({ variant = "default" }: NavigationProps) => {
             >
               立即預約驗屋
             </Button>
-          </div>
+          </div>}
 
-          <button
+          {!SITE_CLOSED && <button
             className={`md:hidden ${textColor}`}
             onClick={() => {
               const next = !isMobileMenuOpen;
@@ -268,7 +269,7 @@ const Navigation = ({ variant = "default" }: NavigationProps) => {
             aria-label="開啟選單"
           >
             {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          </button>}
         </div>
 
         <AnimatePresence onExitComplete={() => setMenuChromeOpen(false)}>

@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs"
 import { dirname, resolve } from "path"
 
-import { SITE_URL } from "../src/config/site"
+import { CLOSED_DESCRIPTION, CLOSED_TITLE, SITE_CLOSED, SITE_URL } from "../src/config/site"
 import { SEO_PAGES } from "../src/config/seoPages"
 import { AREAS, areaPath, areaSeo } from "../src/config/areas"
 
@@ -95,6 +95,11 @@ const pages: Page[] = [
   ...AREAS.map((a) => ({ path: areaPath(a.slug), ...areaSeo(a.name, terms) })),
   ...journalPages(),
 ]
+
+// 結束服務時，除了隱私權政策以外的頁面都只剩結束公告，連結預覽也要一致
+if (SITE_CLOSED) {
+  for (const p of pages) if (p.path !== "/privacy") Object.assign(p, { title: CLOSED_TITLE, description: CLOSED_DESCRIPTION })
+}
 
 let count = 0
 for (const p of pages) {

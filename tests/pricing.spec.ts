@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { SITE_CLOSED } from "../src/config/site";
+
+test.skip(SITE_CLOSED, "官網已結束服務，沒有價格與預約表單");
 
 // 價格顯示（只讀 pricing_settings，不送出表單）：
 // 一般預約送出時以原價計，加入官方 LINE 綁定後才折抵，畫面要同時顯示原價與 LINE 好友價。

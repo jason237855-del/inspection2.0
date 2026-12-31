@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "fs"
 import { resolve } from "path"
 
-import { SITE_URL as BASE_URL } from "../src/config/site"
+import { SITE_CLOSED, SITE_URL as BASE_URL } from "../src/config/site"
 import { AREAS, areaPath } from "../src/config/areas"
 
 interface SitemapEntry {
@@ -111,5 +111,7 @@ function generateSitemap(entries: SitemapEntry[]) {
   ].join("\n")
 }
 
-writeFileSync(resolve("public/sitemap.xml"), generateSitemap(entries))
-console.log(`sitemap.xml written (${entries.length} entries)`)
+// 結束服務時只剩首頁（結束公告）與隱私權政策有內容
+const published = SITE_CLOSED ? entries.filter((e) => e.path === "/" || e.path === "/privacy") : entries
+writeFileSync(resolve("public/sitemap.xml"), generateSitemap(published))
+console.log(`sitemap.xml written (${published.length} entries)`)

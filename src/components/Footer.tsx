@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import logoWhite from "@/assets/logo-mark-white.png";
 import { AREAS, areaPath } from "@/config/areas";
 import { LINE_OA_URL } from "@/config/line";
+import { SITE_CLOSED } from "@/config/site";
 
 const Footer = () => {
   return (
@@ -28,7 +29,7 @@ const Footer = () => {
           </div>
 
           {/* Service areas */}
-          <div className="text-left md:text-right">
+          {!SITE_CLOSED && <div className="text-left md:text-right">
             <h3 className="text-sm font-semibold tracking-[0.08em] leading-relaxed mb-2 opacity-90">
               服務地區
             </h3>
@@ -39,7 +40,7 @@ const Footer = () => {
                 </Link>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
 
         <p className="text-[hsl(var(--footer-foreground))]/70 text-sm font-light leading-relaxed tracking-wide mt-4 max-w-md">
@@ -58,6 +59,7 @@ const Footer = () => {
             >
               LINE 官方帳號
             </a>
+            {!SITE_CLOSED && <>
             <Link to="/booking" className="transition-colors hover:text-[hsl(var(--footer-foreground))]">
               線上預約
             </Link>
@@ -67,6 +69,7 @@ const Footer = () => {
             <Link to="/about" className="transition-colors hover:text-[hsl(var(--footer-foreground))]">
               關於我們
             </Link>
+            </>}
           </div>
         </div>
 

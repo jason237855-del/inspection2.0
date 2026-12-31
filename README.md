@@ -123,6 +123,7 @@ npm run dev
 
 依時間新到舊排列，每筆記錄實際做了什麼變動、為什麼。
 
+- **2026-12-31（官網結束服務公告）** — 使用者決定專案告一段落、官網暫停使用。新增開關 `SITE_CLOSED`（`src/config/site.ts`），為 `true` 時所有公開網址都顯示結束公告 `src/pages/Closed.tsx`，不再出現預約／團報表單；保留 `/privacy` 與後台（`/auth`、`/reset-password`、`/admin`）。導覽列、頁尾的預約連結一併隱藏，靜態標題與連結預覽（`scripts/prerender-meta.ts`、`api/group-meta.js`）改成結束公告，sitemap 只留首頁與隱私權政策。原本的頁面、資料庫、Edge Function、LINE 設定都沒有刪除或更動。**恢復方式**：`src/config/site.ts` 與 `api/group-meta.js` 的 `SITE_CLOSED` 都改回 `false` 後重新部署。測試：新增 `tests/closed.spec.ts`；`tests/pricing.spec.ts` 在結束服務期間略過。
 - **2026-12-17（修改預約也同步到驗屋 App）** — 原本 "booking-intake" trigger 只在新增、刪除預約時送到驗屋 App（Pro），後台改了日期、時間或方案後 App 案件不會跟著變（例：12/26 台北富境那筆，App 還留著 13:00、加購複驗，使用者已手動修好）。migration `20261217150000_pro_sync_updates.sql` 沿用同一套追蹤＋重送機制：
   - 新 trigger "booking-intake-update"：只有日期、時段、方案（`inspection_type`、`needs_reinspection`）、坪數真的有變時才送 `type: UPDATE`；改備註、價格、狀態或改成相同的值都不會送。
   - `booking_requests.pro_sync_type` 記下要重送的類型；`send_booking_to_pro(id, type)` 改成可指定類型。建案還沒確認成功前被修改，仍送 INSERT（帶最新資料）。`check_pro_sync()` 依類型重送，並把 App 回的「已取消／已開始驗屋，跳過」「找不到案件」寫進 `pro_sync_last_error`；只處理最近 3 天內送出的（以送出時間算，不是建立時間，舊訂單被修改也會追蹤）。
